@@ -3,8 +3,11 @@
 ================================================================================
  파일명 : travel-expense.html  (Obsidian 원본: 100_Intranet_경영정보/tools/출장비정산.html)
  목적   : 출장비 사용 내역 입력 → 개인별·카드별·구분별 소계 → 엑셀 내보내기·메일 발송
- 버전   : v1.9 → v2.0
+ 버전   : v2.0 → v2.1
  작업일 : 2026-12-13
+ v2.1 변경 사항
+   [추가] 노션 PRD(출장비 정산 PRD) 주소를 화면 하단과 엑셀(정산내역 4행, 검토 점검 시트)에 표시·링크
+--------------------------------------------------------------------------------
  이번 작업 요약 : 증빙 대사 검토(EuMW 2026 정산)에서 나온 오류 유형을 입력 단계에서 잡도록 검토 기능 추가
  v2.0 변경 사항
    [추가] 증빙 종류(영수증·e-티켓·최종 인보이스·계약서·명세서·견적서/DRAFT·없음) — 없음·DRAFT는 '증빙 보완'으로 표시
@@ -31,6 +34,7 @@
    [수정] 메일 본문에 도구 버전 표기
 --------------------------------------------------------------------------------
  변경 이력 (Changelog, 최신순)
+   v2.1   2026-12-13  화면·엑셀에 노션 PRD 링크 표시
    v2.0   2026-12-13  증빙·환율 출처·항공 세부·인원·검토 상태, 검토 점검 패널, 엑셀 검토 시트
    v1.9   2026-10-13  엑셀 불러오기, 해외 출장 기본 항목 자동 생성, 버전 표시
    v1.8   2026-10-10  금액 계산을 현지화→USD→원화 2단계로 변경(양방향 자동 계산), 환수수료→환가료
@@ -53,7 +57,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* 출장비 정산 v1.9 — 원본: Obsidian 100_Intranet_경영정보/tools/출장비정산.html */
+/* 출장비 정산 v2.1 — 원본: Obsidian 100_Intranet_경영정보/tools/출장비정산.html */
 :root{
   --bg:#f3f4f6; --surface:#ffffff; --sunk:#eceef2; --line:#d9dce3; --fg:#1b2030; --muted:#5f667a;
   --accent:#1f4e79; --accent-fg:#ffffff; --accent-soft:#e3ecf5;
@@ -340,7 +344,8 @@ section.review{border-top:3px solid var(--danger)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 (function(){
-const APP_VERSION='v2.0', APP_DATE='2026-12-13';
+const APP_VERSION='v2.1', APP_DATE='2026-12-13';
+const PRD_URL='https://app.notion.com/p/435e3f2d02bd818facfef0fe45b1e3ff'; // 노션 「출장비 정산 PRD」 (사내 노션 권한 필요)
 const $=s=>document.querySelector(s);
 const fmtKRW=n=>Math.round(n||0).toLocaleString('ko-KR');
 const fmtLocal=(n,c)=>Number(n).toLocaleString('ko-KR',{minimumFractionDigits:(c==='KRW'||c==='JPY'||c==='VND')?0:2,maximumFractionDigits:2});
@@ -408,7 +413,7 @@ function init(){
   let ok=false; try{localStorage.setItem('__t','1');localStorage.removeItem('__t');ok=true}catch(e){}
   $('#syncStatus').textContent= ok?'이 브라우저에만 저장됩니다':'임시 입력 모드 · 새로고침하면 사라지니 엑셀로 내보내 보관하세요';
   $('#verBadge').textContent=APP_VERSION; document.title=`출장비 정산 ${APP_VERSION}`;
-  $('#footVer').textContent=`출장비 정산 ${APP_VERSION} (${APP_DATE}) · 원본: Obsidian 100_Intranet_경영정보/tools/출장비정산.html · 관리: genmixtech.ai@gmail.com`;
+  $('#footVer').innerHTML=`출장비 정산 ${APP_VERSION} (${APP_DATE}) · <a href="${PRD_URL}" target="_blank" rel="noopener">PRD(노션)</a> · 원본: Obsidian 100_Intranet_경영정보/tools/출장비정산.html · 관리: genmixtech.ai@gmail.com`;
   renderInfo(); if(info.person)$('#f-owner').value=firstPerson();
   resetForm(false); render();
 }
@@ -744,7 +749,8 @@ function buildWb(){
   const ctx=chkCtx(), cl=counted(list);
   const ag=aggregate(cl), wb=XLSX.utils.book_new();
   const HR=5, first=HR+1, n=list.length, last=HR+n; // 머리글 5행, 데이터 6행부터
-  const ws1=XLSX.utils.aoa_to_sheet([...infoRows(),[`작성 도구: 출장비 정산 ${APP_VERSION}`],HEAD]);
+  const ws1=XLSX.utils.aoa_to_sheet([...infoRows(),[`작성 도구: 출장비 정산 ${APP_VERSION}`,'','','','','','PRD(노션)',PRD_URL],HEAD]);
+  ws1['H4'].l={Target:PRD_URL,Tooltip:'출장비 정산 PRD (노션)'};
   list.forEach((r,i)=>{
     const row=first+i, v=rowOf(r,ctx);
     // 환산액: 환율로 계산된 값이면 수식, 아니면 입력값
@@ -780,9 +786,10 @@ function buildWb(){
   XLSX.utils.book_append_sheet(wb,ws4,'구분별 소계');
   // v2.0 '검토 점검' 시트
   const fl=list.map(r=>({r,cs:checks(r,ctx)})).filter(x=>x.cs.length);
-  const ws5=XLSX.utils.aoa_to_sheet([...infoRows(),[],['출장 단위 점검'],...tripChecks().map(x=>['',x.t]),[],
+  const ws5=XLSX.utils.aoa_to_sheet([...infoRows(),['점검 기준','출장비 정산 PRD 6장 (노션)','','','','','',PRD_URL],['출장 단위 점검'],...tripChecks().map(x=>['',x.t]),[],
     ['사용일시','이름','구분','상호','원화 합계(원)','증빙','검토','점검 사항'],
     ...fl.map(({r,cs})=>[fmtDT(r.date),r.owner,r.cat||'기타',r.shop||'',r.krw,r.evid||'',r.review||'',cs.join(' / ')])]);
+  ws5['H4'].l={Target:PRD_URL,Tooltip:'출장비 정산 PRD (노션)'};
   ws5['!cols']=[17,10,9,22,14,16,9,80].map(w=>({wch:w}));
   {const r=XLSX.utils.decode_range(ws5['!ref']);for(let R=0;R<=r.e.r;R++){const a=ws5[XLSX.utils.encode_cell({r:R,c:4})];if(a&&a.t==='n')a.z='#,##0'}}
   XLSX.utils.book_append_sheet(wb,ws5,'검토 점검');
@@ -791,7 +798,7 @@ function buildWb(){
   const safe=s=>String(s||'').replace(/[\\/:*?"<>|]/g,'').trim().slice(0,40);
   const d=new Date(),ymd=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
   const fname=['출장비정산',safe(info.name),safe(personLabel()),ymd].filter(Boolean).join('_')+'.xlsx';
-  wb.Props={Title:'출장비 정산',Subject:info.name||'',Author:info.person||'',Comments:`출장비 정산 ${APP_VERSION}`};
+  wb.Props={Title:'출장비 정산',Subject:info.name||'',Author:info.person||'',Comments:`출장비 정산 ${APP_VERSION} · PRD: ${PRD_URL}`};
   const nd=filtered().length-list.length; if(nd)toast(`'입력 필요' ${nd}건은 제외했습니다`);
   return {wb,fname};
 }

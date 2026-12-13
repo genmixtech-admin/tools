@@ -4,7 +4,7 @@
 
 | 도구 | 파일 | 웹 주소 |
 |---|---|---|
-| 출장비 정산 (v2.0) | `travel-expense.html` | https://genmixtech-admin.github.io/tools/travel-expense.html |
+| 출장비 정산 (v2.1) | `travel-expense.html` | https://genmixtech-admin.github.io/tools/travel-expense.html |
 | 유류대 지급신청 (v1.8) | `fuel-claim.html` | https://genmixtech-admin.github.io/tools/fuel-claim.html |
 
 - 원본: Obsidian `100_Intranet_경영정보/tools/`
@@ -17,6 +17,7 @@
 - 하루 발송 한도 50건, 모든 발송은 관리 계정에 숨은 참조로 기록.
 
 ## 출장비 정산 · 검토 점검 (v2.0~)
+- 기능 정의·점검 규칙은 노션 「출장비 정산 PRD」(사내 권한 필요)에 정리되어 있고, 화면 하단과 엑셀 4행에 링크가 있습니다.
 - 증빙 종류, 환율 출처(카드 명세서·매매기준율·추정), 항공권 운임/세금·유류할증료/발권수수료, 식음료 인원, 검토 상태(인정·확인 필요·불인정)·태그·의견을 입력합니다.
 - '검토 점검' 패널이 증빙 누락·DRAFT, 항공 세금 미입력, 외화 카드 결제 환율 미확정, 출장기간 밖 사용, 1회만 쓰인 카드번호(가맹점·단말기 번호 의심), 정액 통행료(하이패스 충전 의심), 항공권 없는 출장자, 통화별 적용 환율 차이를 자동으로 보여 줍니다.
 - '불인정'은 화면 합계와 엑셀 합계(SUMIF)에서 빠집니다. 엑셀에 T~AC 열(증빙·검토)과 '검토 점검' 시트가 추가됩니다. 기존 A~S 열은 그대로라 v1.x 엑셀도 불러올 수 있습니다.
