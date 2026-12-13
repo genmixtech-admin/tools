@@ -3,10 +3,23 @@
 ================================================================================
  파일명 : travel-expense.html  (Obsidian 원본: 100_Intranet_경영정보/tools/출장비정산.html)
  목적   : 출장비 사용 내역 입력 → 개인별·카드별·구분별 소계 → 엑셀 내보내기·메일 발송
- 버전   : v1.8 → v1.9
- 작업일 : 2026-10-13
- 이번 작업 요약 : 엑셀 불러오기(이어서 입력), 해외 출장 기본 항목 자동 생성, 화면·엑셀 버전 표시
- 이전 버전 대비 변경 사항
+ 버전   : v1.9 → v2.0
+ 작업일 : 2026-12-13
+ 이번 작업 요약 : 증빙 대사 검토(EuMW 2026 정산)에서 나온 오류 유형을 입력 단계에서 잡도록 검토 기능 추가
+ v2.0 변경 사항
+   [추가] 증빙 종류(영수증·e-티켓·최종 인보이스·계약서·명세서·견적서/DRAFT·없음) — 없음·DRAFT는 '증빙 보완'으로 표시
+   [추가] 항공권 운임 / 세금·유류할증료 / 발권수수료 분리 입력 → 합계가 현지화액으로 자동 입력 (운임만 넣는 누락 방지)
+   [추가] 환율 출처(카드 명세서 청구액 / 매매기준율 / 추정) — 외화 카드 결제는 명세서 청구 원화액으로 확정하도록 안내
+   [추가] 식음료 인원 수, 1인당 금액 표시
+   [추가] 검토 상태(인정·확인 필요·불인정)·검토 태그(주류 포함·선물성·충전금·출장 후 사용·보험 중복 의심)·검토 의견
+          · '불인정'은 합계·소계·엑셀 합계에서 제외
+   [추가] '검토 점검' 패널 — 행별 자동 점검(증빙 누락, 항공 세금 미입력, 환율 미확정, 출장기간 밖 사용,
+          1회만 쓰인 카드번호(가맹점·단말기 번호 의심), 정액 통행료(하이패스 충전 의심)),
+          출장자별 항공권 누락, 통화별 적용 환율 범위
+   [추가] 출장자 여러 명 입력(쉼표 구분), 점검 필터, 엑셀 '검토 점검' 시트와 증빙·검토 열
+   [수정] 카드번호 칸 안내: 가맹점 번호·단말기 번호(TID)가 아닌 결제 카드 끝 4자리
+--------------------------------------------------------------------------------
+ v1.9 변경 사항
    [추가] '엑셀 불러오기' 버튼 — 이 도구로 내보낸 엑셀(v1.0~v1.9 형식)을 읽어 내역·출장 정보를 반영
           · 기존 내역에 이어서 추가 / 기존 내역을 지우고 불러오기 중 선택
           · 같은 내역(일시·이름·통화·현지화액·상호 동일)은 중복으로 보고 건너뜀
@@ -18,6 +31,7 @@
    [수정] 메일 본문에 도구 버전 표기
 --------------------------------------------------------------------------------
  변경 이력 (Changelog, 최신순)
+   v2.0   2026-12-13  증빙·환율 출처·항공 세부·인원·검토 상태, 검토 점검 패널, 엑셀 검토 시트
    v1.9   2026-10-13  엑셀 불러오기, 해외 출장 기본 항목 자동 생성, 버전 표시
    v1.8   2026-10-10  금액 계산을 현지화→USD→원화 2단계로 변경(양방향 자동 계산), 환수수료→환가료
    v1.7   2026-10-10  정산 내역 행에 '복사' 추가
@@ -136,6 +150,25 @@ tr.draft td{color:var(--muted)}
 .bar i{display:block;height:100%;background:var(--accent)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:13px;z-index:10;max-width:calc(100% - 32px)}
 textarea{font:12px var(--f-mono)}
+/* v2.0 검토 */
+.pill.ok{background:var(--pers-soft);color:var(--pers)}
+.pill.warn{background:var(--corp-soft);color:var(--corp)}
+.pill.bad{background:var(--corp-soft);color:var(--danger)}
+.pill.mute{background:var(--sunk);color:var(--muted)}
+tr.rej td{text-decoration:line-through;color:var(--muted)}
+tr.rej td.sel,tr.rej td:nth-child(2){text-decoration:none}
+.flagn{font:600 11px var(--f-mono);color:var(--danger);cursor:help;margin-left:4px}
+.tags{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px}
+.tags label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.tags input{width:auto}
+.rv{background:var(--sunk);border-radius:6px;padding:8px}
+.air{background:var(--corp-soft);border-radius:6px;padding:8px}
+section.review{border-top:3px solid var(--danger)}
+.rv-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}
+.rv-list li b{font-variant-numeric:tabular-nums}
+#chkRows td{white-space:normal;vertical-align:top}
+#chkRows td.iss{min-width:16em}
+.totals .alert .big{color:var(--danger)}
 </style></head><body>
 
 <div class="wrap">
@@ -172,11 +205,12 @@ textarea{font:12px var(--f-mono)}
       <div class="field wide"><label for="i-name">출장명</label><input id="i-name" placeholder="예: EuMW 2026 전시회 참가 및 고객 미팅"></div>
       <div class="field"><label for="i-type">출장 구분</label><select id="i-type"><option value="">선택</option><option>해외</option><option>국내</option></select></div>
       <div class="field"><label>&nbsp;</label><button class="btn" id="seedBtn" type="button" title="해외 출장 기본 항목(항공·숙박·해외교통·국내교통·통신·식음료)을 만듭니다">기본 항목 만들기</button></div>
-      <div class="field"><label for="i-person">출장자</label><input id="i-person" placeholder="홍길동"></div>
+      <div class="field wide"><label for="i-person">출장자 (여러 명은 쉼표로 구분)</label><input id="i-person" placeholder="예: 홍길동, 김철수"></div>
       <div class="field"><label for="i-from">출장기간 (시작)</label><input type="date" id="i-from"></div>
       <div class="field"><label for="i-to">출장기간 (종료)</label><input type="date" id="i-to"></div>
       <div class="field wide"><label for="i-mailto">받는 사람 (정산 담당자 이메일)</label><input id="i-mailto" type="text" inputmode="email" placeholder="예: account@genmixtech.com, manager@genmixtech.com"></div>
       <div class="field wide"><label for="i-mailcc">참조 (CC, 선택)</label><input id="i-mailcc" type="text" inputmode="email" placeholder="예: 본인 이메일"></div>
+      <p class="hint">출장자를 모두 적어 두면 '검토 점검'에서 항공권이 빠진 출장자를 알려 줍니다. 출장기간은 기간 밖 사용 내역(귀국 후 식대 등)을 찾는 데 쓰입니다.</p>
       <p class="hint">출장 구분을 '해외'로 고르면 항공·숙박·해외교통·국내교통·통신·식음료 기본 항목이 '입력 필요' 상태로 만들어집니다(이미 있는 구분은 건너뜀). 각 행의 '입력'을 눌러 금액을 채우세요. 금액을 넣기 전에는 합계와 엑셀에 포함되지 않습니다.</p>
       <p class="hint">이메일은 여러 개를 쉼표(,)나 세미콜론(;)으로 구분해 입력하세요. 입력한 주소는 이 브라우저에 저장되어 다음에도 그대로 쓰입니다.</p>
     </div>
@@ -196,6 +230,13 @@ textarea{font:12px var(--f-mono)}
       <div class="field trans" id="t-mode-f"><label for="t-mode">교통수단</label><select id="t-mode"><option value="">선택</option><option>택시</option><option>대중교통</option><option>유류비</option><option>통행료</option><option>주차료</option><option>렌트</option></select></div>
       <div class="field trans" id="t-from-f"><label for="t-from">출발지</label><input id="t-from" placeholder="예: Heathrow T5"></div>
       <div class="field trans" id="t-to-f"><label for="t-to">목적지</label><input id="t-to" placeholder="예: ExCeL London"></div>
+      <p class="hint" id="t-hint">하이패스는 실제 통행료만 넣으세요. 카드 충전 금액은 통행료가 아닙니다. 공항버스는 방향(출발지→목적지)을 영수증과 맞춰 주세요.</p>
+
+      <div class="field air" id="a-fare-f"><label for="a-fare">항공 운임</label><input id="a-fare" class="num" inputmode="decimal" placeholder="0"></div>
+      <div class="field air" id="a-tax-f"><label for="a-tax">세금·유류할증료</label><input id="a-tax" class="num" inputmode="decimal" placeholder="0"></div>
+      <div class="field air" id="a-fee-f"><label for="a-fee">발권 수수료</label><input id="a-fee" class="num" inputmode="decimal" placeholder="0"></div>
+      <p class="hint" id="a-hint">e-티켓의 운임·세금·유류할증료와 여행사 발권 수수료를 나눠 넣으면 합계가 현지화액에 자동으로 들어갑니다. 운임만 넣으면 세금·유류할증료가 빠집니다.</p>
+      <div class="field" id="f-pax-f"><label for="f-pax">인원 (명)</label><input id="f-pax" class="num" inputmode="numeric" placeholder="영수증 기준"></div>
 
       <div class="group">결제 정보</div>
       <div class="field"><label>현금/카드</label>
@@ -209,6 +250,7 @@ textarea{font:12px var(--f-mono)}
           <label><input type="radio" name="kind" value="법인" checked><span>법인</span></label>
           <label><input type="radio" name="kind" value="개인"><span>개인</span></label>
         </div></div>
+      <p class="hint">카드번호는 결제한 카드의 끝 4자리입니다. 영수증의 가맹점 번호(Merchant ID)나 단말기 번호(TID)를 넣지 않도록 전표의 '카드번호' 줄이나 카드 명세서로 확인하세요.</p>
 
       <div class="group">금액</div>
       <div class="field"><label for="f-cur">통화</label>
@@ -219,11 +261,25 @@ textarea{font:12px var(--f-mono)}
       <div class="field fxu"><label for="f-fx1" id="fx1Lbl">환율 (1 현지화 = ? USD)</label><input id="f-fx1" class="num" inputmode="decimal" placeholder="예: 1.2712"></div>
       <div class="field fxu"><label for="f-usd">USD 환산액</label><input id="f-usd" class="num" inputmode="decimal" placeholder="현지화액 입력 후" disabled></div>
       <div class="field fxu"><label for="f-fx2">환율 (1 USD = ? 원)</label><input id="f-fx2" class="num" inputmode="decimal" placeholder="예: 1,385.20"></div>
+      <div class="field fxu"><label for="f-rsrc">환율 출처</label><select id="f-rsrc"><option value="">선택</option><option>카드 명세서</option><option>매매기준율</option><option>추정</option></select></div>
       <div class="field"><label for="f-base">원화 환산액 (원)</label><input id="f-base" class="num" inputmode="numeric" placeholder="0"></div>
       <div class="field"><label for="f-fee">환가료 (원)</label><input id="f-fee" class="num" inputmode="numeric" placeholder="0"></div>
       <div class="field"><label for="f-krw">원화 합계 (원)</label><input id="f-krw" class="num" readonly placeholder="자동 계산"></div>
       <div class="field wide"><label for="f-memo">내역 (선택)</label><input id="f-memo" placeholder="예: 거래처 미팅 저녁"></div>
-      <p class="hint">계산 순서: 현지화액 × (현지화→USD 환율) = USD 환산액 → USD × (USD→원 환율) = 원화 환산액 → 원화 환산액 + 환가료 = 원화 합계.<br>USD 결제는 현지화→USD 환율이 1로 자동 입력됩니다. 'USD→원 환율'과 '원화 환산액'은 둘 중 하나만 입력하면 나머지가 계산됩니다. 카드 청구서의 USD 금액을 직접 입력해도 환율이 자동으로 계산됩니다. 원화(KRW) 결제는 현지화액이 그대로 원화 환산액이 됩니다.</p>
+      <p class="hint">계산 순서: 현지화액 × (현지화→USD 환율) = USD 환산액 → USD × (USD→원 환율) = 원화 환산액 → 원화 환산액 + 환가료 = 원화 합계.<br>USD 결제는 현지화→USD 환율이 1로 자동 입력됩니다. 'USD→원 환율'과 '원화 환산액'은 둘 중 하나만 입력하면 나머지가 계산됩니다. 카드 청구서의 USD 금액을 직접 입력해도 환율이 자동으로 계산됩니다. 원화(KRW) 결제는 현지화액이 그대로 원화 환산액이 됩니다.<br><b>외화 카드 결제는 카드 명세서의 청구 원화액을 '원화 환산액'에 넣고 환율 출처를 '카드 명세서'로 고르세요.</b> 임의 환율로 계산한 금액은 '추정'으로 두면 검토 점검에서 확정 필요로 표시됩니다.</p>
+
+      <div class="group">증빙·검토</div>
+      <div class="field rv"><label for="f-evid">증빙</label><select id="f-evid"><option value="">선택</option><option>영수증·카드전표</option><option>e-티켓</option><option>최종 인보이스·세금계산서</option><option>계약서·확인서</option><option>카드 명세서</option><option>견적서·DRAFT</option><option>없음</option></select></div>
+      <div class="field rv"><label for="f-review">검토</label><select id="f-review"><option value="">미검토</option><option>인정</option><option>확인 필요</option><option>불인정</option></select></div>
+      <div class="field wide rv"><label for="f-rnote">검토 의견 (선택)</label><input id="f-rnote" placeholder="예: 최종 세금계산서·이체확인증 보완 요청"></div>
+      <div class="field wide"><label>검토 태그</label><div class="tags" id="f-tags">
+        <label><input type="checkbox" value="주류 포함">주류 포함</label>
+        <label><input type="checkbox" value="선물성">선물성</label>
+        <label><input type="checkbox" value="충전금">충전금(선불)</label>
+        <label><input type="checkbox" value="출장 후 사용">출장 후 사용</label>
+        <label><input type="checkbox" value="보험 중복 의심">보험 중복 의심</label>
+      </div></div>
+      <p class="hint">'견적서·DRAFT'와 '없음'은 증빙 보완 대상으로 표시됩니다. 검토 태그를 단 항목은 검토를 '인정' 또는 '불인정'으로 정할 때까지 점검 목록에 남습니다. '불인정'은 합계에서 빠집니다.</p>
       <p class="err" id="formErr" hidden></p>
       <div class="form-actions">
         <button type="button" class="btn" id="cancelEdit" hidden>수정 취소</button>
@@ -239,6 +295,7 @@ textarea{font:12px var(--f-mono)}
         <select id="fl-owner" aria-label="이름 필터"><option value="">전체 이름</option></select>
         <select id="fl-kind" aria-label="개인/법인 필터"><option value="">개인+법인</option><option>법인</option><option>개인</option></select>
         <select id="fl-cat" aria-label="구분 필터"><option value="">전체 구분</option><option>해외교통</option><option>국내교통</option><option>통신</option><option>항공</option><option>숙박</option><option>식음료</option><option>기타</option></select>
+        <select id="fl-chk" aria-label="점검 필터"><option value="">전체 점검</option><option value="flag">점검 사항 있음</option><option value="evid">증빙 보완</option><option value="rej">불인정</option></select>
         <input type="date" id="fl-from" aria-label="시작일"><span class="status">~</span><input type="date" id="fl-to" aria-label="종료일">
       </div>
     </div>
@@ -249,11 +306,17 @@ textarea{font:12px var(--f-mono)}
     </div>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th class="sel"><input type="checkbox" id="chkAll" aria-label="전체 선택"></th><th>관리</th><th>사용일시</th><th>이름</th><th>개인/법인</th><th>결제</th><th>카드</th><th>구분</th><th>상호</th><th>교통 상세</th><th class="n">현지화액</th><th>통화</th><th class="n">현지화→USD</th><th class="n">USD</th><th class="n">원/USD</th><th class="n">원화 환산</th><th class="n">환가료</th><th class="n">원화 합계</th><th>내역</th></tr></thead>
+        <thead><tr><th class="sel"><input type="checkbox" id="chkAll" aria-label="전체 선택"></th><th>관리</th><th>사용일시</th><th>이름</th><th>개인/법인</th><th>결제</th><th>카드</th><th>구분</th><th>상호</th><th>교통 상세</th><th class="n">현지화액</th><th>통화</th><th class="n">현지화→USD</th><th class="n">USD</th><th class="n">원/USD</th><th class="n">원화 환산</th><th class="n">환가료</th><th class="n">원화 합계</th><th>내역</th><th>증빙</th><th>검토</th></tr></thead>
         <tbody id="rows"></tbody>
         <tfoot id="foot"></tfoot>
       </table>
     </div>
+  </section>
+
+  <section class="panel review" aria-labelledby="chkTitle">
+    <div class="panel-head"><h2 id="chkTitle">검토 점검</h2><span class="small">입력 내용으로 자동 점검합니다. 정산 담당자에게 보내기 전에 확인하세요.</span></div>
+    <ul class="rv-list" id="chkTrip"></ul>
+    <div class="tbl-wrap"><table><thead><tr><th>사용일시</th><th>이름</th><th>구분</th><th>상호</th><th class="n">원화 합계</th><th>점검 사항</th></tr></thead><tbody id="chkRows"></tbody></table></div>
   </section>
 
   <div class="stats">
@@ -277,7 +340,7 @@ textarea{font:12px var(--f-mono)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 (function(){
-const APP_VERSION='v1.9', APP_DATE='2026-10-13';
+const APP_VERSION='v2.0', APP_DATE='2026-12-13';
 const $=s=>document.querySelector(s);
 const fmtKRW=n=>Math.round(n||0).toLocaleString('ko-KR');
 const fmtLocal=(n,c)=>Number(n).toLocaleString('ko-KR',{minimumFractionDigits:(c==='KRW'||c==='JPY'||c==='VND')?0:2,maximumFractionDigits:2});
@@ -301,8 +364,16 @@ function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function normalize(r){
   if(r.fee==null)r.fee=0;
   if(r.base==null)r.base=Math.round((r.krw||0)-(r.fee||0));
+  // v2.0 필드
+  ['evid','rsrc','review','rnote'].forEach(k=>{if(r[k]==null)r[k]=''});
+  if(!Array.isArray(r.tags))r.tags=[];
+  ['pax','aFare','aTax','aFee'].forEach(k=>{if(r[k]===undefined)r[k]=null});
   return r;
 }
+/* 출장자: 쉼표·세미콜론·가운뎃점·슬래시로 여러 명 */
+const persons=()=>String(info.person||'').split(/[,;·/]+/).map(s=>s.trim()).filter(Boolean);
+const firstPerson=()=>persons()[0]||'';
+const personLabel=()=>{const p=persons();return p.length>1?`${p[0]} 외 ${p.length-1}명`:(p[0]||'')};
 
 /* ---------- 출장 기본정보 ---------- */
 const infoMap={name:'#i-name',type:'#i-type',person:'#i-person',from:'#i-from',to:'#i-to',mailto:'#i-mailto',mailcc:'#i-mailcc'};
@@ -311,7 +382,8 @@ function updateTitle(){$('#pageTitle').textContent=info.name?`출장비 정산 �
 for(const k in infoMap){
   $(infoMap[k]).addEventListener('input',e=>{
     info[k]=e.target.value.trim(); save(LSI,info); updateTitle();
-    if(k==='person'&&!editingId&&!$('#f-owner').dataset.touched)$('#f-owner').value=info.person;
+    if(k==='person'&&!editingId&&!$('#f-owner').dataset.touched)$('#f-owner').value=firstPerson();
+    if(k==='person'||k==='from'||k==='to')render();
   });
 }
 $('#f-owner').addEventListener('input',()=>{$('#f-owner').dataset.touched='1'});
@@ -325,8 +397,8 @@ function seedDefaults(auto){
   const add=SEED.filter(([c])=>!have.has(c));
   if(!add.length){if(!auto)toast('기본 항목이 이미 모두 있습니다');return}
   const d=(info.from||nowLocal().slice(0,10))+'T09:00', t=Date.now();
-  add.forEach(([cat,cur],i)=>items.push({id:'l'+(t+i).toString(36),draft:true,date:d,owner:info.person||'',method:'카드',kind:'법인',card4:'',cat,shop:'',
-    tmode:'',tfrom:'',tto:'',currency:cur,local:0,fx1:null,usd:null,fx2:null,rate:null,base:0,fee:0,krw:0,memo:'기본 항목 · 금액 입력 필요'}));
+  add.forEach(([cat,cur],i)=>items.push(normalize({id:'l'+(t+i).toString(36),draft:true,date:d,owner:firstPerson(),method:'카드',kind:'법인',card4:'',cat,shop:'',
+    tmode:'',tfrom:'',tto:'',currency:cur,local:0,fx1:null,usd:null,fx2:null,rate:null,base:0,fee:0,krw:0,memo:'기본 항목 · 금액 입력 필요'})));
   save(LS,items); render();
   toast(`기본 항목 ${add.length}개(${add.map(a=>a[0]).join('·')})를 만들었습니다. 각 행의 '입력'을 눌러 금액을 채우세요`);
 }
@@ -337,7 +409,7 @@ function init(){
   $('#syncStatus').textContent= ok?'이 브라우저에만 저장됩니다':'임시 입력 모드 · 새로고침하면 사라지니 엑셀로 내보내 보관하세요';
   $('#verBadge').textContent=APP_VERSION; document.title=`출장비 정산 ${APP_VERSION}`;
   $('#footVer').textContent=`출장비 정산 ${APP_VERSION} (${APP_DATE}) · 원본: Obsidian 100_Intranet_경영정보/tools/출장비정산.html · 관리: genmixtech.ai@gmail.com`;
-  renderInfo(); if(info.person)$('#f-owner').value=info.person;
+  renderInfo(); if(info.person)$('#f-owner').value=firstPerson();
   resetForm(false); render();
 }
 
@@ -360,7 +432,23 @@ function setDT(v){const [d,t='00:00']=String(v||'').split('T');$('#f-date').valu
 function methodVal(){return document.querySelector('input[name=method]:checked').value}
 function kindVal(){return document.querySelector('input[name=kind]:checked').value}
 function syncMethod(){const cash=methodVal()==='현금';$('#f-card').disabled=cash;if(cash)$('#f-card').value=''}
-function syncCat(){const t=isTrans($('#f-cat').value);['#t-mode-f','#t-from-f','#t-to-f'].forEach(s=>$(s).hidden=!t)}
+function syncCat(){
+  const c=$('#f-cat').value, t=isTrans(c), a=c==='항공';
+  ['#t-mode-f','#t-from-f','#t-to-f','#t-hint'].forEach(s=>$(s).hidden=!t);
+  ['#a-fare-f','#a-tax-f','#a-fee-f','#a-hint'].forEach(s=>$(s).hidden=!a);
+  $('#f-pax-f').hidden=c!=='식음료';
+}
+/* 항공: 운임+세금·유류할증료+발권수수료 = 현지화액 */
+function calcAir(){
+  const v=['#a-fare','#a-tax','#a-fee'].map(s=>num($(s).value)), any=v.some(isFinite);
+  if(!any)return;
+  const s=v.reduce((a,b)=>a+(isFinite(b)?b:0),0);
+  $('#f-local').value=String(Math.round(s*100)/100); syncUsdEnabled(); calcUsd();
+}
+['#a-fare','#a-tax','#a-fee'].forEach(s=>$(s).addEventListener('input',calcAir));
+const tagsVal=()=>[...document.querySelectorAll('#f-tags input:checked')].map(x=>x.value);
+const setTags=a=>document.querySelectorAll('#f-tags input').forEach(x=>x.checked=(a||[]).includes(x.value));
+const numN=s=>{const n=num($(s).value);return isFinite(n)?n:null};
 function syncCur(){
   const c=$('#f-cur').value, krw=c==='KRW', usd=c==='USD';
   document.querySelectorAll('.fxu').forEach(el=>el.hidden=krw);
@@ -417,7 +505,10 @@ function doSubmit(){
     tmode:t?$('#t-mode').value:'', tfrom:t?$('#t-from').value.trim():'', tto:t?$('#t-to').value.trim():'',
     currency:cur, local:num($('#f-local').value),
     fx1:!isK&&isFinite(fx1)?fx1:null, usd:!isK&&isFinite(usd)?r2(usd):null, fx2:!isK&&isFinite(fx2)?fx2:null, rate:null,
-    base, fee, krw:isFinite(base)?base+fee:NaN, memo:$('#f-memo').value.trim()
+    base, fee, krw:isFinite(base)?base+fee:NaN, memo:$('#f-memo').value.trim(),
+    pax:cat==='식음료'?numN('#f-pax'):null,
+    aFare:cat==='항공'?numN('#a-fare'):null, aTax:cat==='항공'?numN('#a-tax'):null, aFee:cat==='항공'?numN('#a-fee'):null,
+    rsrc:isK?'':$('#f-rsrc').value, evid:$('#f-evid').value, review:$('#f-review').value, rnote:$('#f-rnote').value.trim(), tags:tagsVal()
   };
   const miss=[];
   if(!rec.date)miss.push('사용일시'); if(!rec.owner)miss.push('이름');
@@ -436,9 +527,9 @@ $('#submitBtn').addEventListener('click',doSubmit);
 $('#form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();doSubmit()}});
 function resetForm(keep){
   editingId=null; $('#submitBtn').textContent='추가'; $('#cancelEdit').hidden=true;
-  ['#f-local','#f-fx1','#f-usd','#f-base','#f-fee','#f-krw','#f-memo','#f-shop','#t-from','#t-to'].forEach(s=>$(s).value='');
+  ['#f-local','#f-fx1','#f-usd','#f-base','#f-fee','#f-krw','#f-memo','#f-shop','#t-from','#t-to','#a-fare','#a-tax','#a-fee','#f-pax','#f-rnote'].forEach(s=>$(s).value='');
   lastKrwInput='fx2';
-  $('#t-mode').value='';
+  $('#t-mode').value=''; ['#f-rsrc','#f-evid','#f-review'].forEach(s=>$(s).value=''); setTags([]);
   if(!keep)setDT(nowLocal());
   syncMethod(); syncCat(); syncCur();
 }
@@ -458,19 +549,67 @@ function startEdit(id,copy){
   $('#f-fx1').value=r.currency==='USD'?'1':(r.fx1!=null?fmtFx(r.fx1):''); $('#f-usd').value=r.usd!=null?fmtUSD(r.usd):''; $('#f-fx2').value=r.fx2!=null?fmtFx(r.fx2):'';
   $('#f-base').value=r.draft?'':fmtKRW(r.base); $('#f-fee').value=r.fee||''; lastKrwInput=r.fx2!=null?'fx2':'base'; calcTotal(); $('#f-memo').value=r.memo||'';
   if(r.draft&&!copy&&r.memo==='기본 항목 · 금액 입력 필요')$('#f-memo').value='';
+  const nv=v=>v==null?'':String(v);
+  $('#a-fare').value=nv(r.aFare); $('#a-tax').value=nv(r.aTax); $('#a-fee').value=nv(r.aFee); $('#f-pax').value=nv(r.pax);
+  $('#f-rsrc').value=r.rsrc||''; $('#f-evid').value=r.evid||''; $('#f-review').value=copy?'':(r.review||''); $('#f-rnote').value=copy?'':(r.rnote||''); setTags(copy?[]:r.tags);
   $('#submitBtn').textContent=copy?'복사본 추가':r.draft?'입력 저장':'수정 저장'; $('#cancelEdit').textContent=copy?'복사 취소':'수정 취소'; $('#cancelEdit').hidden=false;
   if(copy)toast('내용을 복사했습니다. 날짜·금액 등을 고친 뒤 \'복사본 추가\'를 누르세요');
   $('#form').scrollIntoView({behavior:'smooth',block:'start'}); $('#f-date').focus({preventScroll:true});
 }
 
 /* ---------- 필터 & 집계 ---------- */
-['#fl-owner','#fl-kind','#fl-cat','#fl-from','#fl-to'].forEach(s=>$(s).addEventListener('change',render));
+['#fl-owner','#fl-kind','#fl-cat','#fl-chk','#fl-from','#fl-to'].forEach(s=>$(s).addEventListener('change',render));
 function filtered(){
-  const o=$('#fl-owner').value,k=$('#fl-kind').value,g=$('#fl-cat').value,f=$('#fl-from').value,t=$('#fl-to').value;
-  return items.filter(r=>(!o||r.owner===o)&&(!k||r.kind===k)&&(!g||(r.cat||'기타')===g)&&(!f||dayOf(r.date)>=f)&&(!t||dayOf(r.date)<=t))
+  const o=$('#fl-owner').value,k=$('#fl-kind').value,g=$('#fl-cat').value,f=$('#fl-from').value,t=$('#fl-to').value,ch=$('#fl-chk').value,ctx=chkCtx();
+  const okChk=r=>!ch||(ch==='flag'?checks(r,ctx).length>0:ch==='evid'?(!r.draft&&(!r.evid||EVID_BAD.includes(r.evid))):r.review==='불인정');
+  return items.filter(r=>(!o||r.owner===o)&&(!k||r.kind===k)&&(!g||(r.cat||'기타')===g)&&(!f||dayOf(r.date)>=f)&&(!t||dayOf(r.date)<=t)&&okChk(r))
     .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
 }
 const real=list=>list.filter(r=>!r.draft);
+/* ---------- 검토 점검 (v2.0) ---------- */
+const counted=list=>list.filter(r=>r.review!=='불인정');   // 불인정은 합계에서 제외
+const EVID_BAD=['없음','견적서·DRAFT'];
+function chkCtx(){const cc=new Map();real(items).forEach(r=>{if(r.method==='카드'&&r.card4)cc.set(r.card4,(cc.get(r.card4)||0)+1)});return{cc,nCards:cc.size}}
+function checks(r,ctx){
+  if(r.draft)return ['금액 입력 필요'];
+  const a=[], d=dayOf(r.date), fx=r.currency!=='KRW';
+  if(!r.evid)a.push('증빙 종류 미선택');
+  else if(r.evid==='없음')a.push('증빙 없음 — 영수증 등 보완 필요');
+  else if(r.evid==='견적서·DRAFT')a.push('견적서·DRAFT뿐 — 최종 인보이스·세금계산서·이체확인증 필요');
+  if(r.cat==='항공'&&!(r.aTax>0))a.push('항공 세금·유류할증료 미입력 — e-티켓 총액과 대조');
+  if(fx&&r.method==='카드'&&r.rsrc!=='카드 명세서')a.push(r.rsrc==='추정'?'환율 추정 — 카드 명세서 청구 원화액으로 확정 필요':'외화 카드 결제 — 카드 명세서 청구 원화액 확인 필요');
+  if(fx&&r.method==='현금'&&!r.rsrc)a.push('환율 출처 미선택');
+  if(r.cat!=='항공'&&r.cat!=='숙박'&&((info.from&&d<info.from)||(info.to&&d>info.to)))a.push('출장기간 밖 사용');
+  if(r.method==='카드'&&r.card4==='0000')a.push('카드번호 0000 — 실제 결제 카드 확인');
+  else if(r.method==='카드'&&r.card4&&r.cat!=='항공'&&r.cat!=='숙박'&&ctx.nCards>1&&ctx.cc.get(r.card4)===1)a.push(`카드 ****${r.card4} 1회만 사용 — 가맹점·단말기 번호가 아닌지 확인`);
+  if(r.tmode==='통행료'&&r.currency==='KRW'&&r.base>=10000&&r.base%10000===0)a.push('정액 통행료 — 하이패스 충전액이 아닌지 확인');
+  if(r.cat==='식음료'&&!r.pax)a.push('인원 미입력');
+  if(r.tags&&r.tags.length&&r.review!=='인정'&&r.review!=='불인정')a.push(`인정 여부 결정 필요 (${r.tags.join('·')})`);
+  if(r.review==='확인 필요')a.push('검토: 확인 필요'+(r.rnote?` — ${r.rnote}`:''));
+  return a;
+}
+/* 출장 단위 점검: 항공권 누락 출장자, 명단 밖 이름, 통화별 적용 환율 범위 */
+function tripChecks(){
+  const list=real(items), cnt=counted(list), out=[], ps=persons();
+  if(info.type==='해외'&&ps.length){
+    const air=new Set(cnt.filter(r=>r.cat==='항공').map(r=>r.owner));
+    const miss=ps.filter(p=>!air.has(p));
+    if(miss.length)out.push({lv:'bad',t:`항공권 내역이 없는 출장자: ${miss.join(', ')} — 별도 정산했는지 확인하세요`});
+  }
+  if(ps.length){const extra=[...new Set(list.map(r=>r.owner))].filter(o=>o&&!ps.includes(o));if(extra.length)out.push({lv:'warn',t:`출장자 명단에 없는 이름: ${extra.join(', ')}`})}
+  const byCur=new Map();
+  list.filter(r=>r.currency!=='KRW'&&r.local>0&&r.base>0).forEach(r=>{const a=byCur.get(r.currency)||[];a.push({v:r.base*perOf(r.currency)/r.local,s:r.rsrc||'미선택'});byCur.set(r.currency,a)});
+  byCur.forEach((a,c)=>{
+    const vs=a.map(x=>x.v), mn=Math.min(...vs), mx=Math.max(...vs), spread=mn?mx/mn-1:0;
+    const src={}; a.forEach(x=>src[x.s]=(src[x.s]||0)+1);
+    const srcStr=Object.entries(src).map(([k,v])=>`${k} ${v}`).join(', ');
+    out.push({lv:spread>0.03?'warn':'ok',t:`${c} 적용 환율 ${fmtKRW(mn)}${mx-mn>=1?` ~ ${fmtKRW(mx)}`:''}원${perOf(c)>1?`/${perOf(c)}`:''} (${a.length}건 · ${srcStr})${spread>0.03?` — 차이 ${(spread*100).toFixed(1)}%, 카드 명세서 청구액으로 통일 필요`:''}`});
+  });
+  const ctx=chkCtx(), ev=list.filter(r=>!r.evid||EVID_BAD.includes(r.evid)).length, rej=list.filter(r=>r.review==='불인정');
+  const flagged=list.filter(r=>checks(r,ctx).length).length;
+  out.unshift({lv:flagged?'warn':'ok',t:`점검 사항이 있는 내역 ${flagged}건 / 전체 ${list.length}건 · 증빙 보완 ${ev}건`+(rej.length?` · 불인정 ${rej.length}건(₩${fmtKRW(rej.reduce((s,r)=>s+r.krw,0))}, 합계 제외)`:'')});
+  return out;
+}
 const CATS=['해외교통','국내교통','통신','항공','숙박','식음료','기타'];
 function aggregateCat(list){
   const m=new Map();
@@ -505,7 +644,8 @@ function render(){
   $('#cardList').innerHTML=[...new Set(items.filter(r=>r.card4).map(r=>r.card4))].map(c=>`<option value="${c}">`).join('');
   $('#shopList').innerHTML=[...new Set(items.filter(r=>r.shop).map(r=>r.shop))].map(c=>`<option value="${esc(c)}">`).join('');
 
-  const all=filtered(), list=real(all), ag=aggregate(list), drafts=all.length-list.length;
+  const all=filtered(), list=counted(real(all)), ag=aggregate(list), drafts=all.filter(r=>r.draft).length, rejN=real(all).length-list.length;
+  const ctx=chkCtx(), flagN=real(all).filter(r=>checks(r,ctx).length).length;
   const sum=list.reduce((s,r)=>s+r.krw,0), corp=list.filter(r=>r.kind==='법인').reduce((s,r)=>s+r.krw,0);
   const feeSum=list.reduce((s,r)=>s+(r.fee||0),0), baseSum=list.reduce((s,r)=>s+(r.base||0),0);
   $('#totals').innerHTML=`
@@ -513,14 +653,15 @@ function render(){
     <div><span class="lbl">법인</span><span class="big">₩${fmtKRW(corp)}</span></div>
     <div><span class="lbl">개인</span><span class="big">₩${fmtKRW(sum-corp)}</span></div>
     <div><span class="lbl">환가료 합계</span><span class="big">₩${fmtKRW(feeSum)}</span></div>
-    <div><span class="lbl">건수</span><span class="big">${list.length}${drafts?`<span class="small"> + 입력 필요 ${drafts}</span>`:''}</span></div>`;
+    <div><span class="lbl">건수</span><span class="big">${list.length}${drafts?`<span class="small"> + 입력 필요 ${drafts}</span>`:''}${rejN?`<span class="small"> · 불인정 ${rejN} 제외</span>`:''}</span></div>
+    <div class="${flagN?'alert':''}"><span class="lbl">점검 사항</span><span class="big">${flagN}건</span></div>`;
 
   const tb=$('#rows');
   if(!all.length){
-    tb.innerHTML=`<tr><td colspan="19" class="empty">${items.length?'조건에 맞는 내역이 없습니다.':'아직 입력된 내역이 없습니다. 위 양식에서 첫 사용 내역을 추가해 보세요.'}</td></tr>`;
+    tb.innerHTML=`<tr><td colspan="21" class="empty">${items.length?'조건에 맞는 내역이 없습니다.':'아직 입력된 내역이 없습니다. 위 양식에서 첫 사용 내역을 추가해 보세요.'}</td></tr>`;
     $('#foot').innerHTML='';
   }else{
-    tb.innerHTML=all.map(r=>`<tr class="${selected.has(r.id)?'on':''}${r.draft?' draft':''}">
+    tb.innerHTML=all.map(r=>{const cs=checks(r,ctx);return `<tr class="${selected.has(r.id)?'on':''}${r.draft?' draft':''}${r.review==='불인정'?' rej':''}">
       <td class="sel"><input type="checkbox" data-sel="${r.id}"${selected.has(r.id)?' checked':''} aria-label="선택"></td>
       <td>${pendingDelete===r.id
         ?`<span class="confirm">삭제할까요? <button class="btn ghost danger" data-del="${r.id}">삭제</button><button class="btn ghost" data-nodel>취소</button></span>`
@@ -533,8 +674,10 @@ function render(){
       <td class="n">${r.draft?'':fmtLocal(r.local,r.currency)}</td><td class="mono">${esc(r.currency)}</td>
       <td class="n">${r.fx1!=null?fmtFx(r.fx1):''}</td><td class="n">${r.usd!=null?fmtUSD(r.usd):''}</td><td class="n">${r.fx2!=null?fmtFx(r.fx2):(r.rate!=null?'<span class="small" title="이전 방식: 현지화→원 직접 환율">'+fmtFx(r.rate)+'*</span>':'')}</td>
       <td class="n">${r.draft?'':fmtKRW(r.base)}</td><td class="n">${r.fee?fmtKRW(r.fee):''}</td>
-      <td class="n"><b>${r.draft?'':fmtKRW(r.krw)}</b></td><td class="memo wr" title="${esc(r.memo)}">${esc(r.memo)||''}</td></tr>`).join('');
-    $('#foot').innerHTML=`<tr><td colspan="13">합계</td><td class="n">${fmtUSD(list.reduce((s,r)=>s+(r.usd||0),0))}</td><td></td><td class="n">${fmtKRW(baseSum)}</td><td class="n">${fmtKRW(feeSum)}</td><td class="n">${fmtKRW(sum)}</td><td></td></tr>`;
+      <td class="n"><b>${r.draft?'':fmtKRW(r.krw)}</b></td><td class="memo wr" title="${esc(r.memo)}">${esc(r.memo)||''}${r.pax?` <span class="small">(${r.pax}명 · 1인 ₩${fmtKRW(r.krw/r.pax)})</span>`:''}</td>
+      <td>${r.draft?'':evidPill(r.evid)}</td>
+      <td>${r.draft?'':reviewPill(r.review)}${cs.length&&!r.draft?`<span class="flagn" title="${esc(cs.join('\n'))}">⚠${cs.length}</span>`:''}</td></tr>`}).join('');
+    $('#foot').innerHTML=`<tr><td colspan="13">합계${rejN?' (불인정 제외)':''}</td><td class="n">${fmtUSD(list.reduce((s,r)=>s+(r.usd||0),0))}</td><td></td><td class="n">${fmtKRW(baseSum)}</td><td class="n">${fmtKRW(feeSum)}</td><td class="n">${fmtKRW(sum)}</td><td colspan="3"></td></tr>`;
   }
 
   const max=Math.max(1,...ag.owners.map(o=>o.total));
@@ -549,8 +692,19 @@ function render(){
       +[...c.subs.values()].map(x=>`<tr class="sub"><td>└ ${esc(x.cat)}</td><td class="n">${x.n}</td><td class="n">${fmtKRW(x.corp)}</td><td class="n">${fmtKRW(x.pers)}</td><td class="n">${fmtKRW(x.total)}</td><td class="n">${pct(x.total)}</td><td></td></tr>`).join('')).join('')
     +`<tr><td><b>합계</b></td><td class="n"><b>${list.length}</b></td><td class="n"><b>${fmtKRW(corp)}</b></td><td class="n"><b>${fmtKRW(sum-corp)}</b></td><td class="n"><b>${fmtKRW(sum)}</b></td><td class="n">100%</td><td></td></tr>`
     :`<tr><td colspan="7" class="empty">내역이 추가되면 표시됩니다.</td></tr>`;
+  renderChecks(ctx);
   syncSel(all);
 }
+function evidPill(e){if(!e)return '<span class="pill mute">미선택</span>';return `<span class="pill ${EVID_BAD.includes(e)?'bad':'ok'}">${esc(e)}</span>`}
+function reviewPill(v){return v?`<span class="pill ${v==='인정'?'ok':v==='불인정'?'bad':'warn'}">${esc(v)}</span>`:'<span class="pill mute">미검토</span>'}
+function renderChecks(ctx){
+  const rs=real(items);
+  $('#chkTrip').innerHTML=rs.length?tripChecks().map(x=>`<li><span class="pill ${x.lv}">${x.lv==='ok'?'확인':x.lv==='bad'?'누락':'주의'}</span> ${esc(x.t)}</li>`).join(''):'<li class="small">내역이 추가되면 점검합니다.</li>';
+  const fl=rs.map(r=>({r,cs:checks(r,ctx)})).filter(x=>x.cs.length).sort((a,b)=>a.r.date<b.r.date?-1:1);
+  $('#chkRows').innerHTML=fl.length?fl.map(({r,cs})=>`<tr${r.review==='불인정'?' class="rej"':''}><td class="mono">${esc(fmtDT(r.date))}</td><td>${esc(r.owner)}</td><td>${esc(r.cat||'기타')}</td><td>${esc(r.shop||'')}</td><td class="n">${fmtKRW(r.krw)}</td><td class="iss">${cs.map(c=>`· ${esc(c)}`).join('<br>')} <button class="btn ghost" data-edit="${r.id}" style="color:var(--accent)">수정</button></td></tr>`).join('')
+    :`<tr><td colspan="6" class="empty">${rs.length?'점검 사항이 없습니다.':'내역이 추가되면 표시됩니다.'}</td></tr>`;
+}
+$('#chkRows').addEventListener('click',e=>{const b=e.target.closest('button[data-edit]');if(b)startEdit(b.dataset.edit)});
 /* ---------- 선택 & 일괄 삭제 ---------- */
 function syncSel(list){
   list=list||filtered();
@@ -575,19 +729,24 @@ $('#rows').addEventListener('click',e=>{
 });
 
 /* ---------- 내보내기 ---------- */
-const HEAD=['사용일시','이름','개인/법인','현금/카드','카드번호(끝4자리)','구분','상호','교통수단','출발지','목적지','통화','현지화액','환율(현지화→USD)','USD 환산액','환율(USD→원)','원화 환산액(원)','환가료(원)','원화 합계(원)','내역'];
-const rowOf=r=>[fmtDT(r.date),r.owner,r.kind,r.method,r.card4||'',r.cat||'기타',r.shop||'',r.tmode||'',r.tfrom||'',r.tto||'',r.currency,r.local,r.fx1??'',r.usd??'',r.fx2??'',r.base,r.fee||0,r.krw,r.memo||''];
+/* v2.0: 20열(T) 이후에 증빙·검토 열 추가 — 기존 A~S 열 위치는 그대로 (불러오기 호환) */
+const HEAD=['사용일시','이름','개인/법인','현금/카드','카드번호(끝4자리)','구분','상호','교통수단','출발지','목적지','통화','현지화액','환율(현지화→USD)','USD 환산액','환율(USD→원)','원화 환산액(원)','환가료(원)','원화 합계(원)','내역',
+  '인원','항공 운임','항공 세금·유류할증료','항공 발권수수료','환율 출처','증빙','검토','검토 태그','검토 의견','점검 사항'];
+const COL_REVIEW='Z'; // '검토' 열 (A~S 기존, T 인원 … Z 검토)
+const rowOf=(r,ctx)=>[fmtDT(r.date),r.owner,r.kind,r.method,r.card4||'',r.cat||'기타',r.shop||'',r.tmode||'',r.tfrom||'',r.tto||'',r.currency,r.local,r.fx1??'',r.usd??'',r.fx2??'',r.base,r.fee||0,r.krw,r.memo||'',
+  r.pax??'',r.aFare??'',r.aTax??'',r.aFee??'',r.rsrc||'',r.evid||'',r.review||'',(r.tags||[]).join(', '),r.rnote||'',checks(r,ctx||chkCtx()).join(' / ')];
 const periodStr=()=>info.from||info.to?`${info.from||''} ~ ${info.to||''}`:'';
 const infoRows=()=>[['출장명',info.name||''],['출장자',info.person||'','','','','','','출장 구분',info.type||''],['출장기간',periodStr()]];
 
 function buildWb(){
   if(typeof XLSX==='undefined'){toast('엑셀 모듈을 불러오지 못했습니다. \'표 복사\'를 이용하세요');return null}
   const list=real(filtered()); if(!list.length){toast('내보낼 내역이 없습니다');return null}
-  const ag=aggregate(list), wb=XLSX.utils.book_new();
+  const ctx=chkCtx(), cl=counted(list);
+  const ag=aggregate(cl), wb=XLSX.utils.book_new();
   const HR=5, first=HR+1, n=list.length, last=HR+n; // 머리글 5행, 데이터 6행부터
   const ws1=XLSX.utils.aoa_to_sheet([...infoRows(),[`작성 도구: 출장비 정산 ${APP_VERSION}`],HEAD]);
   list.forEach((r,i)=>{
-    const row=first+i, v=rowOf(r);
+    const row=first+i, v=rowOf(r,ctx);
     // 환산액: 환율로 계산된 값이면 수식, 아니면 입력값
     // 계산 값과 일치할 때만 수식으로 (직접 입력한 값은 그대로)
     if(r.fx1!=null&&r.usd!=null&&r2(r.local*r.fx1)===r.usd) v[13]={t:'n',f:`ROUND(L${row}*M${row},2)`};
@@ -596,32 +755,42 @@ function buildWb(){
     v[17]={t:'n',f:`P${row}+Q${row}`};
     XLSX.utils.sheet_add_aoa(ws1,[v],{origin:`A${row}`});
   });
-  XLSX.utils.sheet_add_aoa(ws1,[['합계','','','','','','','','','','','','',{t:'n',f:`SUM(N${first}:N${last})`},'',{t:'n',f:`SUM(P${first}:P${last})`},{t:'n',f:`SUM(Q${first}:Q${last})`},{t:'n',f:`SUM(R${first}:R${last})`},'']],{origin:`A${last+1}`});
-  ws1['!cols']=[17,10,9,9,14,9,22,9,16,16,6,12,12,12,12,14,12,14,24].map(w=>({wch:w}));
+  // 합계: '검토'가 '불인정'인 행은 제외
+  const sf=c=>({t:'n',f:`SUMIF(${COL_REVIEW}${first}:${COL_REVIEW}${last},"<>불인정",${c}${first}:${c}${last})`});
+  XLSX.utils.sheet_add_aoa(ws1,[[cl.length<n?'합계(불인정 제외)':'합계','','','','','','','','','','','','',sf('N'),'',sf('P'),sf('Q'),sf('R'),'']],{origin:`A${last+1}`});
+  ws1['!cols']=[17,10,9,9,14,9,22,9,16,16,6,12,12,12,12,14,12,14,24,6,12,12,12,12,16,9,18,24,48].map(w=>({wch:w}));
   ws1['!merges']=[0,1,2].map(r=>({s:{r,c:1},e:{r,c:6}}));
-  for(let i=first;i<=last+1;i++){[['L','#,##0.00'],['M','0.0000##'],['N','#,##0.00'],['O','#,##0.00'],['P','#,##0'],['Q','#,##0'],['R','#,##0']].forEach(([c,z])=>{const cell=ws1[c+i];if(cell)cell.z=z})}
+  for(let i=first;i<=last+1;i++){[['U','#,##0.00'],['V','#,##0.00'],['W','#,##0.00'],['L','#,##0.00'],['M','0.0000##'],['N','#,##0.00'],['O','#,##0.00'],['P','#,##0'],['Q','#,##0'],['R','#,##0']].forEach(([c,z])=>{const cell=ws1[c+i];if(cell)cell.z=z})}
   XLSX.utils.book_append_sheet(wb,ws1,'정산내역');
 
   const ws2=XLSX.utils.aoa_to_sheet([...infoRows(),[],['이름','건수','법인(원)','개인(원)','합계(원)'],...ag.owners.map(o=>[o.owner,o.n,o.corp,o.pers,o.total]),
-    ['합계',n,ag.owners.reduce((s,o)=>s+o.corp,0),ag.owners.reduce((s,o)=>s+o.pers,0),ag.owners.reduce((s,o)=>s+o.total,0)]]);
+    ['합계',cl.length,ag.owners.reduce((s,o)=>s+o.corp,0),ag.owners.reduce((s,o)=>s+o.pers,0),ag.owners.reduce((s,o)=>s+o.total,0)]]);
   ws2['!cols']=[14,8,14,14,14].map(w=>({wch:w}));
   XLSX.utils.book_append_sheet(wb,ws2,'개인별 소계');
   const ws3=XLSX.utils.aoa_to_sheet([...infoRows(),[],['카드','이름','구분','건수','현지화 합계','합계(원)'],...ag.cards.map(c=>[c.card,c.owner,c.kind,c.n,localStr(c.local),c.total]),
-    ['합계','','',n,'',ag.cards.reduce((s,c)=>s+c.total,0)]]);
+    ['합계','','',cl.length,'',ag.cards.reduce((s,c)=>s+c.total,0)]]);
   ws3['!cols']=[12,12,8,8,28,14].map(w=>({wch:w}));
   XLSX.utils.book_append_sheet(wb,ws3,'카드별 소계');
-  const cats=aggregateCat(list), tot=cats.reduce((s,c)=>s+c.total,0);
+  const cats=aggregateCat(cl), tot=cats.reduce((s,c)=>s+c.total,0);
   const catRows=[]; cats.forEach(c=>{catRows.push([c.cat,'',c.n,c.corp,c.pers,c.total,tot?c.total/tot:0]);[...c.subs.values()].forEach(x=>catRows.push(['',x.cat,x.n,x.corp,x.pers,x.total,tot?x.total/tot:0]))});
   const ws4=XLSX.utils.aoa_to_sheet([...infoRows(),[],['구분','교통수단','건수','법인(원)','개인(원)','합계(원)','비중'],...catRows,
-    ['합계','',n,cats.reduce((s,c)=>s+c.corp,0),cats.reduce((s,c)=>s+c.pers,0),tot,tot?1:0]]);
+    ['합계','',cl.length,cats.reduce((s,c)=>s+c.corp,0),cats.reduce((s,c)=>s+c.pers,0),tot,tot?1:0]]);
   ws4['!cols']=[12,12,8,14,14,14,8].map(w=>({wch:w}));
   {const r=XLSX.utils.decode_range(ws4['!ref']);for(let R=HR;R<=r.e.r;R++){[3,4,5].forEach(C=>{const a=ws4[XLSX.utils.encode_cell({r:R,c:C})];if(a&&a.t==='n')a.z='#,##0'});const b=ws4[XLSX.utils.encode_cell({r:R,c:6})];if(b&&b.t==='n')b.z='0.0%'}}
   XLSX.utils.book_append_sheet(wb,ws4,'구분별 소계');
+  // v2.0 '검토 점검' 시트
+  const fl=list.map(r=>({r,cs:checks(r,ctx)})).filter(x=>x.cs.length);
+  const ws5=XLSX.utils.aoa_to_sheet([...infoRows(),[],['출장 단위 점검'],...tripChecks().map(x=>['',x.t]),[],
+    ['사용일시','이름','구분','상호','원화 합계(원)','증빙','검토','점검 사항'],
+    ...fl.map(({r,cs})=>[fmtDT(r.date),r.owner,r.cat||'기타',r.shop||'',r.krw,r.evid||'',r.review||'',cs.join(' / ')])]);
+  ws5['!cols']=[17,10,9,22,14,16,9,80].map(w=>({wch:w}));
+  {const r=XLSX.utils.decode_range(ws5['!ref']);for(let R=0;R<=r.e.r;R++){const a=ws5[XLSX.utils.encode_cell({r:R,c:4})];if(a&&a.t==='n')a.z='#,##0'}}
+  XLSX.utils.book_append_sheet(wb,ws5,'검토 점검');
   [[ws2,[2,3,4]],[ws3,[5]]].forEach(([ws,cols])=>{const r=XLSX.utils.decode_range(ws['!ref']);for(let R=HR;R<=r.e.r;R++)cols.forEach(C=>{const a=ws[XLSX.utils.encode_cell({r:R,c:C})];if(a&&a.t==='n')a.z='#,##0'})});
 
   const safe=s=>String(s||'').replace(/[\\/:*?"<>|]/g,'').trim().slice(0,40);
   const d=new Date(),ymd=`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
-  const fname=['출장비정산',safe(info.name),safe(info.person),ymd].filter(Boolean).join('_')+'.xlsx';
+  const fname=['출장비정산',safe(info.name),safe(personLabel()),ymd].filter(Boolean).join('_')+'.xlsx';
   wb.Props={Title:'출장비 정산',Subject:info.name||'',Author:info.person||'',Comments:`출장비 정산 ${APP_VERSION}`};
   const nd=filtered().length-list.length; if(nd)toast(`'입력 필요' ${nd}건은 제외했습니다`);
   return {wb,fname};
@@ -642,13 +811,15 @@ $('#mailBtn').addEventListener('click',async()=>{
   if(bad.length){toast(`이메일 형식을 확인해 주세요: ${bad.join(', ')}`);$('#i-mailto').focus();return}
   if(!MAIL_ENDPOINT){toast('메일 발송 설정이 아직 완료되지 않았습니다. 관리자에게 문의하세요');return}
   const r=buildWb(); if(!r)return;
-  const list=real(filtered()), sum=list.reduce((s,x)=>s+x.krw,0), corp=list.filter(x=>x.kind==='법인').reduce((s,x)=>s+x.krw,0), fee=list.reduce((s,x)=>s+(x.fee||0),0);
-  const period=periodStr(), who=info.person||'';
+  const all0=real(filtered()), list=counted(all0), rejN=all0.length-list.length, mctx=chkCtx(), flagN=all0.filter(x=>checks(x,mctx).length).length;
+  const sum=list.reduce((s,x)=>s+x.krw,0), corp=list.filter(x=>x.kind==='법인').reduce((s,x)=>s+x.krw,0), fee=list.reduce((s,x)=>s+(x.fee||0),0);
+  const period=periodStr(), who=personLabel();
   const subject=`[출장비 정산] ${info.name||'출장'}${who?' - '+who:''}${period?` (${period})`:''}`;
   const body=['안녕하세요.','','출장비 정산 내역을 첨부와 같이 보내드립니다.','',
     `- 출장명: ${info.name||''}`,`- 출장자: ${who}`,`- 출장기간: ${period}`,
     `- 총 원화액: ${fmtKRW(sum)}원 (법인 ${fmtKRW(corp)}원 / 개인 ${fmtKRW(sum-corp)}원)`,
-    `- 환가료 합계: ${fmtKRW(fee)}원`,`- 건수: ${list.length}건`,'',
+    `- 환가료 합계: ${fmtKRW(fee)}원`,`- 건수: ${list.length}건${rejN?` (불인정 ${rejN}건 제외)`:''}`,
+    `- 검토 점검 사항: ${flagN}건${flagN?' (첨부 엑셀 \'검토 점검\' 시트 참조)':''}`,'',
     `첨부: ${r.fname}`,'','감사합니다.','',`※ 출장비 정산 시스템(${APP_VERSION})에서 genmixtech.ai@gmail.com 계정으로 자동 발송된 메일입니다. 회신은 참조(CC)된 출장자에게 전달됩니다.`].join('\n');
   const btn=$('#mailBtn'), label=btn.textContent; sending=true; btn.disabled=true; btn.textContent='발송 중…';
   try{
@@ -664,7 +835,7 @@ $('#mailBtn').addEventListener('click',async()=>{
 $('#copyBtn').addEventListener('click',async()=>{
   const list=real(filtered()); if(!list.length){toast('복사할 내역이 없습니다');return}
   const clean=v=>String(v??'').replace(/[\t\n]/g,' ');
-  const tsv=[...infoRows(),[],HEAD,...list.map(rowOf)].map(row=>row.map(clean).join('\t')).join('\n');
+  const tsv=[...infoRows(),[],HEAD,...list.map(r=>rowOf(r))].map(row=>row.map(clean).join('\t')).join('\n');
   const ta=$('#copyText'); ta.value=tsv; $('#copyPanel').hidden=false; ta.focus(); ta.select();
   try{await navigator.clipboard.writeText(tsv);toast('복사했습니다. 엑셀에 붙여넣으세요')}
   catch(e){try{if(document.execCommand('copy'))toast('복사했습니다. 엑셀에 붙여넣으세요')}catch(x){}}
@@ -677,7 +848,8 @@ $('#copyClose').addEventListener('click',()=>{$('#copyPanel').hidden=true});
 const COLS={date:['사용일시','사용일'],owner:['이름','소유주'],kind:['개인/법인'],method:['현금/카드'],card4:['카드번호(끝4자리)','카드번호'],
   cat:['구분'],shop:['상호'],tmode:['교통수단'],tfrom:['출발지'],tto:['목적지'],currency:['통화'],local:['현지화액'],
   fx1:['환율(현지화→USD)'],usd:['USD환산액'],fx2:['환율(USD→원)'],rate:['적용환율'],
-  base:['원화환산액(원)','환산액(원)'],fee:['환가료(원)','환수수료(원)'],krw:['원화합계(원)','원화액합계(원)','원화액'],memo:['내역']};
+  base:['원화환산액(원)','환산액(원)'],fee:['환가료(원)','환수수료(원)'],krw:['원화합계(원)','원화액합계(원)','원화액'],memo:['내역'],
+  pax:['인원'],aFare:['항공운임'],aTax:['항공세금·유류할증료'],aFee:['항공발권수수료'],rsrc:['환율출처'],evid:['증빙'],review:['검토'],tags:['검토태그'],rnote:['검토의견']};
 const key=v=>String(v??'').replace(/\s/g,'');
 const pad2=n=>String(n).padStart(2,'0');
 function cellDT(v){
@@ -725,7 +897,10 @@ function parseBook(wb){
     out.push({date,owner:String(g(r,'owner')||'').trim(),method,kind:String(g(r,'kind')||'').trim()==='개인'?'개인':'법인',
       card4:method==='카드'&&card?card.slice(-4).padStart(4,'0'):'',cat,shop:String(g(r,'shop')||'').trim(),
       tmode:isTrans(cat)?String(g(r,'tmode')||'').trim():'',tfrom:isTrans(cat)?String(g(r,'tfrom')||'').trim():'',tto:isTrans(cat)?String(g(r,'tto')||'').trim():'',
-      currency,local,fx1:isK?null:fx1,usd:isK?null:usd,fx2:isK?null:fx2,rate:isK||fx2!=null?null:rate,base,fee,krw:base+fee,memo:String(g(r,'memo')||'').trim()});
+      currency,local,fx1:isK?null:fx1,usd:isK?null:usd,fx2:isK?null:fx2,rate:isK||fx2!=null?null:rate,base,fee,krw:base+fee,memo:String(g(r,'memo')||'').trim(),
+      pax:numOrNull(g(r,'pax')),aFare:numOrNull(g(r,'aFare')),aTax:numOrNull(g(r,'aTax')),aFee:numOrNull(g(r,'aFee')),
+      rsrc:String(g(r,'rsrc')||'').trim(),evid:String(g(r,'evid')||'').trim(),review:String(g(r,'review')||'').trim(),
+      tags:String(g(r,'tags')||'').split(/\s*,\s*/).filter(Boolean),rnote:String(g(r,'rnote')||'').trim()});
   });
   return {info:fi,recs:out,bad};
 }
@@ -759,7 +934,7 @@ function applyImport(replace){
   const fi=p.info;
   ['name','type','person','from','to'].forEach(k=>{if(replace)info[k]=fi[k]||'';else if(fi[k]&&!info[k])info[k]=fi[k]});
   save(LS,items); save(LSI,info); renderInfo();
-  if(info.person&&!editingId)$('#f-owner').value=info.person;
+  if(info.person&&!editingId)$('#f-owner').value=firstPerson();
   pendingImport=null; $('#importPanel').hidden=true; render();
   toast(`${recs.length}건을 불러왔습니다. 이어서 입력하세요`);
   $('#form').scrollIntoView({behavior:'smooth',block:'start'});
